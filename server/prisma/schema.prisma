@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------------------------------------------------------
+// กลุ่มที่ 1: ระบบผู้ใช้งานและที่อยู่ (User, Admin, Location)
+// ---------------------------------------------------------
+
+model User {
+  userId   Int     @id @default(autoincrement())
+  username String? @unique
+  password String? @db.VarChar(255)
+  lineId   String  @unique
+  role     Role    @default(DRIVER)
+
+  driver  Driver?
+  admin   Admin?
+  checker Checker?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// --------------------------------------------------------- Enums
+enum Role {
+  ADMIN
+  DRIVER
+  CHECKER
+}
+
+enum DriverStatus {
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum ShippingNoteStatus {
+  DRAFT
+  OPEN
+  CANCELLED
+  ACCEPTED
+  LOADING
+  DELIVERING
+  DELIVERED
+  PENDING_GR
+  PENDING_PAYMENT
+  COMPLETED
+}
+
+enum DoReceiveStatus {
+  PENDING
+  RECEIVING
+  RECEIVED
+}
+
+enum DoShippingStatus {
+  PENDING
+  SHIPPING
+  SHIPPED
+  REJECTED
+}
+
+enum InspectionResult {
+  PENDING
+  CORRECT
+  INCORRECT
+}
+
+// ---------------------------------------------------------
+
+model Admin {
+  adminId       Int            @id @default(autoincrement())
+  userId        Int            @unique
+  user          User           @relation(fields: [userId], references: [userId])
+  prefix        String?        @db.VarChar(20)
+  fullName      String         @db.VarChar(255)
+  phone         String?        @db.VarChar(20)
+  shippingNotes ShippingNote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// --------------------------------------------------------- Location Models (Province, District, Subdistrict)
+model Province {
+  provinceId   Int        @id
+  provinceName String     @db.VarChar(100)
+  districts    District[]
+}
+
+model District {
+  districtId   Int           @id
+  provinceId   Int
+  province     Province      @relation(fields: [provinceId], references: [provinceId])
+  districtName String        @db.VarChar(100)
+  subdistricts Subdistrict[]
+}
+
+model Subdistrict {
+  subdistrictId   Int      @id
+  districtId      Int
+  district        District @relation(fields: [districtId], references: [districtId])
+  subdistrictName String   @db.VarChar(100)
+  zipCode         String   @db.VarChar(10)
+  drivers         Driver[]
+}
+
+// ---------------------------------------------------------
+
+// ---------------------------------------------------------
+// กลุ่มที่ 2: ข้อมูลคนขับและเด็กรถ (Driver, Helper, Documents)
+// ---------------------------------------------------------
+
+model Driver {
+  driverId      Int             @id @default(autoincrement())
+  userId        Int             @unique
+  user          User            @relation(fields: [userId], references: [userId])
+  subdistrictId Int?
+  subdistrict   Subdistrict?    @relation(fields: [subdistrictId], references: [subdistrictId])
+  status        DriverStatus    @default(UNAVAILABLE)
+  prefix        String?         @db.VarChar(20)
+  fullName      String          @db.VarChar(255)
+  phone         String          @db.VarChar(20)
+  dob           DateTime?       @db.Date
+  addressDetail String?         @db.Text
+  addressMoo    String?         @db.VarChar(20)
+  addressSoi    String?         @db.VarChar(100)
+  acceptTerms   Boolean         @default(false)
+  documents     DriverDocument?
+  helpers       Helper[]
+  contacts      Contact[]
+  shippingNotes ShippingNote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Helper {
+  helperId  Int     @id @default(autoincrement())
+  driverId  Int
+  driver    Driver  @relation(fields: [driverId], references: [driverId])
+  prefix    String? @db.VarChar(20)
+  fullName  String  @db.VarChar(255)
+  phone     String? @db.VarChar(20)
+  imgIdCard String? @db.VarChar(255)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model DriverDocument {
+  driverDocId    Int     @id @default(autoincrement())
+  driverId       Int     @unique
+  driver         Driver  @relation(fields: [driverId], references: [driverId])
+  imgLicense     String? @db.VarChar(255)
+  imgIdCard      String? @db.VarChar(255)
+  imgFace        String? @db.VarChar(255)
+  imgCarReg      String? @db.VarChar(255)
+  imgCarFront    String? @db.VarChar(255)
+  imgCarBack     String? @db.VarChar(255)
+  imgCarLeft     String? @db.VarChar(255)
+  imgCarRight    String? @db.VarChar(255)
+  imgSafetyVest  String? @db.VarChar(255)
+  imgSafetyShoes String? @db.VarChar(255)
+  imgSafetyChock String? @db.VarChar(255)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Contact {
+  contactId       Int     @id @default(autoincrement())
+  driverId        Int
+  driver          Driver  @relation(fields: [driverId], references: [driverId])
+  contactPrefix   String? @db.VarChar(20)
+  contactName     String  @db.VarChar(255)
+  contactPhone    String  @db.VarChar(20)
+  contactRelation String  @db.VarChar(100)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// ---------------------------------------------------------
+// กลุ่มที่ 3: งานขนส่งและสินค้า (Shipping, Order, Warehouse)
+// ---------------------------------------------------------
+
+model ShippingNote {
+  snId          Int                @id @default(autoincrement())
+  snNumber      String             @unique @db.VarChar(50)
+  adminId       Int?
+  admin         Admin?             @relation(fields: [adminId], references: [adminId])
+  driverId      Int?
+  driver        Driver?            @relation(fields: [driverId], references: [driverId])
+  currentStatus ShippingNoteStatus @default(DRAFT)
+  jobPrice      Decimal?           @db.Decimal(10, 2)
+  plannerName   String?            @db.VarChar(255)
+  truckType     String?            @db.VarChar(100)
+
+  deliveryOrders DeliveryOrder[]
+  payments       Payment[]
+  expenses       TravelExpenses[]
+  checkerLogs    CheckerLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model DeliveryOrder {
+  doId                Int               @id @default(autoincrement())
+  snId                Int
+  shippingNote        ShippingNote      @relation(fields: [snId], references: [snId])
+  customerId          Int?
+  customer            Customer?         @relation(fields: [customerId], references: [customerId])
+  warehouseId         Int?
+  warehouse           Warehouse?        @relation(fields: [warehouseId], references: [warehouseId])
+  doNumber            String?           @db.VarChar(50)
+  brand               String?           @db.VarChar(100)
+  deliveryReceiveDate DateTime?         @db.Date
+  deliveryDueDate     DateTime?         @db.Date
+  models              ProductModel[]
+  evidence            DeliveryEvidence?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model ProductModel {
+  modelId   Int           @id @default(autoincrement())
+  doId      Int
+  order     DeliveryOrder @relation(fields: [doId], references: [doId])
+  modelName String?       @db.VarChar(255)
+  cbm       Decimal?      @db.Decimal(10, 2)
+  quantity  Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Customer {
+  customerId      Int             @id @default(autoincrement())
+  customerName    String          @db.VarChar(255)
+  customerPhone   String?         @db.VarChar(20)
+  customerAddress String?         @db.Text
+  customerArea    String?         @db.VarChar(100)
+  orders          DeliveryOrder[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Warehouse {
+  warehouseId      Int             @id @default(autoincrement())
+  warehouseName    String          @db.VarChar(255)
+  warehousePhone   String?         @db.VarChar(20)
+  warehouseAddress String?         @db.Text
+  latitude         Decimal?        @db.Decimal(10, 8)
+  longitude        Decimal?        @db.Decimal(11, 8)
+  operatingHours   String?         @db.VarChar(100)
+  orders           DeliveryOrder[]
+  checkerLogs      CheckerLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// ---------------------------------------------------------
+// กลุ่มที่ 4: การตรวจสอบและหลักฐาน (Checker, Evidence, Payment)
+// ---------------------------------------------------------
+
+model Checker {
+  checkerId Int          @id @default(autoincrement())
+  userId    Int          @unique
+  user      User         @relation(fields: [userId], references: [userId])
+  prefix    String?      @db.VarChar(20)
+  fullName  String       @db.VarChar(255)
+  phone     String?      @db.VarChar(20)
+  logs      CheckerLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model CheckerLog {
+  checkerLogId     Int              @id @default(autoincrement())
+  checkerId        Int
+  checker          Checker          @relation(fields: [checkerId], references: [checkerId])
+  snId             Int
+  shippingNote     ShippingNote     @relation(fields: [snId], references: [snId])
+  warehouseId      Int
+  warehouse        Warehouse        @relation(fields: [warehouseId], references: [warehouseId])
+  inspectionResult InspectionResult @default(PENDING)
+  visualTagSigned  Boolean          @default(false)
+  checkTimestamp   DateTime         @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model DeliveryEvidence {
+  evidenceId           Int              @id @default(autoincrement())
+  doId                 Int              @unique
+  order                DeliveryOrder    @relation(fields: [doId], references: [doId])
+  statusReceive        DoReceiveStatus  @default(PENDING)
+  statusShipping       DoShippingStatus @default(PENDING)
+  receivePhotoShipUrl  String?          @db.VarChar(255)
+  receivePhotoSignUrl  String?          @db.VarChar(255)
+  receiveRemark        String?          @db.Text
+  receivedAt           DateTime?
+  shippingPhotoShipUrl String?          @db.VarChar(255)
+  shippingPhotoSignUrl String?          @db.VarChar(255)
+  shippingRemark       String?          @db.Text
+  shippedAt            DateTime?
+  customerSatisfaction Int?
+  GR_Return_Method     String?          @db.VarChar(100)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Payment {
+  paymentId    Int          @id @default(autoincrement())
+  snId         Int
+  shippingNote ShippingNote @relation(fields: [snId], references: [snId])
+  amount       Decimal      @db.Decimal(10, 2)
+  slipImageUrl String?      @db.VarChar(255)
+  processedBy  Int?
+  paidAt       DateTime     @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+}
+
+model TravelExpenses {
+  travelExpenseId Int          @id @default(autoincrement())
+  snId            Int
+  shippingNote    ShippingNote @relation(fields: [snId], references: [snId])
+  expenseType     String?      @db.VarChar(100)
+  amount          Decimal      @db.Decimal(10, 2)
+  receiptImageUrl String?      @db.VarChar(255)
+  recordedAt      DateTime     @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
